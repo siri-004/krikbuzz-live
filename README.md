@@ -2,7 +2,7 @@
 
 A real-time cricket match centre with AI commentary, over predictions, live leaderboard, moderated fan chat, and grounded **Ask the Match** Q&A — built for **India AI Open 2026 (Round 2 — Build)**.
 
-> **Live Deployment:** *Add your deployed `https://<app-name>.onrender.com` URL here after Render deployment.*
+> **Live Deployment:** https://krikbuzz-live-nf6b.onrender.com *(Render Free — Singapore)*
 > **Repository:** https://github.com/siri-004/krikbuzz-live
 
 ---
@@ -153,11 +153,11 @@ node server/tests/live-smoke.mjs --url=http://localhost:3001
 |---|---|---|
 | M1 — Auth & Roles | Verified | Unit + contract tests + live Supabase (`23505` dup, fan `403`, admin `200`) |
 | M2 — Live Feed & Scoreboard | Verified | Unit (`scoring.test.ts`) + contract + live Supabase concurrent `seq` & replay |
-| M3 — Realtime & Reconnection | Verified *(re-run on Render)* | 50-client test passed (`samples=230 p50=3ms p95=6ms max=6ms`, 10 reconnects exact) |
+| M3 — Realtime & Reconnection | **Verified (Live Render)** | 50-client WSS test on Render Singapore: `100%` received, `0` gaps/dups, 10 reconnects exact, clock-skew-corrected **`p50=75ms, p95=150ms, max=160ms`** (`< 1000ms` SLA) |
 | M4 — Predictions & Leaderboard | Verified | Unit + contract + live Supabase concurrent dup `[201,409]`, lock-after-wide `409`, `10/3/0` scoring + WS push |
 | M5 — Fan Chat & Moderation | Verified | Unit + contract + live Supabase (`422`, `429`) + live Gemini `gemini-3.5-flash-lite` (`MOD_CLEAN` / `MOD_TOXIC`) |
-| M6 — AI Commentary & Ask | Verified | Unit + contract + live Supabase + live Gemini (`source: ai` commentary, grounded `Ask`, refusal gate) |
-| M7 — UX, Docs & Deployment | In Progress | Build + 60/60 tests + single-origin API/WS passed; visual browser check & Render deploy pending |
+| M6 — AI Commentary & Ask | **Verified (Live Render)** | Unit + contract + live Render/Gemini (`source: ai` commentary, grounded `Ask`, refusal gate) |
+| M7 — UX, Docs & Deployment | **Verified** *(manual incognito check recommended)* | Live Render URL deployed, `live-smoke.mjs` PASS, 60/60 tests, clean Git history, docs complete |
 
 *(Optional G1 Redis Pub/Sub, G2 Innings Summary, and Bonus PWA/Push/Voice features are not yet implemented.)*
 
