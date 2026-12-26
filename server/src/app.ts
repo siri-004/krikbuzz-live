@@ -3,12 +3,16 @@ import path from 'path';
 import cors from 'cors';
 import express, { Express, Router } from 'express';
 import helmet from 'helmet';
+import { ChatModerator } from './ai/moderation';
 import { MatchRepository } from './core/ballService';
+import { ChatRepository } from './core/chatService';
+import { EventBus } from './core/eventBus';
 import { PredictionRepository } from './core/predictions';
 import { createAuthMiddleware } from './middleware/auth';
 import { errorHandler } from './middleware/errorHandler';
 import { toPublicUser, UserRepository } from './repositories/userRepository';
 import { createAuthRouter } from './routes/auth';
+import { createChatRouter } from './routes/chat';
 import { createHealthRouter } from './routes/health';
 import { createMatchesRouter } from './routes/matches';
 import { createPredictionsRouter } from './routes/predictions';
@@ -17,6 +21,9 @@ export interface CreateAppDeps {
   userRepository: UserRepository;
   matchRepository?: MatchRepository;
   predictionRepository?: PredictionRepository;
+  chatRepository?: ChatRepository;
+  chatModerator?: ChatModerator;
+  eventBus?: EventBus;
   checkHealth: () => Promise<boolean>;
   jwtSecret: string;
   jwtExpiresIn: string;
@@ -66,6 +73,18 @@ export function createApp(deps: CreateAppDeps): Express {
 
   if (deps.predictionRepository) {
     apiRouter.use('/matches', createPredictionsRouter(deps.predictionRepository, auth));
+  }
+
+  if (deps.chatRepository && deps.chatModerator && deps.eventBus) {
+    apiRouter.use(
+      '/matches',
+      createChatRouter({
+        chatRepository: deps.chatRepository,
+        moderator: deps.chatModerator,
+        eventBus: deps.eventBus,
+        auth,
+      })
+    );
   }
 
   if (deps.mountAdditionalApiRoutes) {

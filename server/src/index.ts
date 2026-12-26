@@ -1,21 +1,43 @@
 import http from 'http';
 import path from 'path';
 import { checkDbHealth, closePool, createPool } from '../db/pool';
+import { DisabledLlmClient, GeminiLlmClient, LlmClient } from './ai/llmClient';
+import { ChatModerator } from './ai/moderation';
 import { createApp } from './app';
 import { loadConfig } from './config';
 import { BallService } from './core/ballService';
+import { PostgresChatRepository } from './core/chatService';
 import { InMemoryEventBus, toBallWsEvent } from './core/eventBus';
 import { PredictionService } from './core/predictions';
 import { BallSimulator } from './core/simulator';
 import { WsHub } from './core/wsHub';
 import { PostgresUserRepository } from './repositories/userRepository';
 
+function createLlmClient(config: ReturnType<typeof loadConfig>): LlmClient {
+  if (config.llmProvider === 'gemini' && config.geminiApiKey) {
+    return new GeminiLlmClient({
+      apiKey: config.geminiApiKey,
+      fastModel: config.geminiModelFast,
+      smartModel: config.geminiModelSmart,
+      maxRpm: config.llmMaxRpm,
+    });
+  }
+  console.warn(
+    `[ai] No active API key for LLM_PROVIDER='${config.llmProvider}'; running with deterministic fallbacks.`
+  );
+  return new DisabledLlmClient();
+}
+
 function start(): void {
   const config = loadConfig();
   const pool = createPool(config);
   const userRepository = new PostgresUserRepository(pool);
   const predictionService = new PredictionService(pool);
+  const chatRepository = new PostgresChatRepository(pool);
   const eventBus = new InMemoryEventBus();
+
+  const llmClient = createLlmClient(config);
+  const chatModerator = new ChatModerator(llmClient, config.llmModerationTimeoutMs);
 
   const ballService = new BallService(pool, {
     retentionLimit: config.ballRetentionLimit,
@@ -46,6 +68,9 @@ function start(): void {
     userRepository,
     matchRepository: ballService,
     predictionRepository: predictionService,
+    chatRepository,
+    chatModerator,
+    eventBus,
     checkHealth: () => checkDbHealth(pool),
     jwtSecret: config.jwtSecret,
     jwtExpiresIn: config.jwtExpiresIn,
@@ -66,7 +91,10 @@ function start(): void {
 
   server.listen(config.port, () => {
     console.log(`[server] Krikbuzz Live listening on port ${config.port} (${config.nodeEnv})`);
-    console.log(`[ws] WebSocket hub mounted at /ws (active clients: ${wsHub.getActiveClientCount()})`);
+    console.log(
+      `[ws] WebSocket hub mounted at /ws (active clients: ${wsHub.getActiveClientCount()})`
+    );
+    console.log(`[ai] LLM configured: ${llmClient.isConfigured} (provider: ${config.llmProvider})`);
     simulator?.start();
   });
 

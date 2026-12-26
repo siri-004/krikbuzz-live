@@ -35,6 +35,14 @@ const envSchema = z
       .transform((val) => val === 'true' || val === '1'),
     SIM_OVERS_PER_INNINGS: z.coerce.number().int().min(2).max(20).default(10),
     BALL_RETENTION_LIMIT: z.coerce.number().int().min(500).max(50000).default(5000),
+    LLM_PROVIDER: z.enum(['gemini', 'groq', 'openrouter']).default('gemini'),
+    GEMINI_API_KEY: z.string().trim().optional().default(''),
+    GEMINI_MODEL_FAST: z.string().trim().default('gemini-2.5-flash-lite'),
+    GEMINI_MODEL_SMART: z.string().trim().default('gemini-2.5-flash'),
+    LLM_MAX_RPM: z.coerce.number().int().min(1).max(300).default(10),
+    LLM_COMMENTARY_TIMEOUT_MS: z.coerce.number().int().min(500).max(15000).default(2500),
+    LLM_MODERATION_TIMEOUT_MS: z.coerce.number().int().min(500).max(15000).default(4000),
+    LLM_ASK_TIMEOUT_MS: z.coerce.number().int().min(500).max(20000).default(6000),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production' && data.JWT_SECRET.length < 32) {
@@ -66,6 +74,14 @@ export interface AppConfig {
   simEnabled: boolean;
   simOversPerInnings: number;
   ballRetentionLimit: number;
+  llmProvider: 'gemini' | 'groq' | 'openrouter';
+  geminiApiKey: string;
+  geminiModelFast: string;
+  geminiModelSmart: string;
+  llmMaxRpm: number;
+  llmCommentaryTimeoutMs: number;
+  llmModerationTimeoutMs: number;
+  llmAskTimeoutMs: number;
 }
 
 export function parseConfig(env: NodeJS.ProcessEnv): AppConfig {
@@ -91,6 +107,17 @@ export function parseConfig(env: NodeJS.ProcessEnv): AppConfig {
     simEnabled: d.SIM_ENABLED,
     simOversPerInnings: d.SIM_OVERS_PER_INNINGS,
     ballRetentionLimit: d.BALL_RETENTION_LIMIT,
+    llmProvider: d.LLM_PROVIDER,
+    geminiApiKey:
+      d.GEMINI_API_KEY && !d.GEMINI_API_KEY.startsWith('your-gemini')
+        ? d.GEMINI_API_KEY
+        : '',
+    geminiModelFast: d.GEMINI_MODEL_FAST,
+    geminiModelSmart: d.GEMINI_MODEL_SMART,
+    llmMaxRpm: d.LLM_MAX_RPM,
+    llmCommentaryTimeoutMs: d.LLM_COMMENTARY_TIMEOUT_MS,
+    llmModerationTimeoutMs: d.LLM_MODERATION_TIMEOUT_MS,
+    llmAskTimeoutMs: d.LLM_ASK_TIMEOUT_MS,
   };
 }
 
