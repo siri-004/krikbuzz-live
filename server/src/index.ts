@@ -3,16 +3,22 @@ import path from 'path';
 import { checkDbHealth, closePool, createPool } from '../db/pool';
 import { createApp } from './app';
 import { loadConfig } from './config';
+import { BallService } from './core/ballService';
+import { BallSimulator } from './core/simulator';
 import { PostgresUserRepository } from './repositories/userRepository';
 
 function start(): void {
   const config = loadConfig();
   const pool = createPool(config);
   const userRepository = new PostgresUserRepository(pool);
+  const ballService = new BallService(pool, {
+    retentionLimit: config.ballRetentionLimit,
+  });
 
   const clientDistPath = path.resolve(__dirname, '../../../client/dist');
   const app = createApp({
     userRepository,
+    matchRepository: ballService,
     checkHealth: () => checkDbHealth(pool),
     jwtSecret: config.jwtSecret,
     jwtExpiresIn: config.jwtExpiresIn,
@@ -20,9 +26,18 @@ function start(): void {
     clientDistPath,
   });
 
+  const simulator = config.simEnabled
+    ? new BallSimulator(ballService, {
+        matchId: config.demoMatchId,
+        intervalMs: config.simIntervalMs,
+        retentionLimit: config.ballRetentionLimit,
+      })
+    : null;
+
   const server = http.createServer(app);
   server.listen(config.port, () => {
     console.log(`[server] Krikbuzz Live listening on port ${config.port} (${config.nodeEnv})`);
+    simulator?.start();
   });
 
   let shuttingDown = false;
@@ -30,6 +45,7 @@ function start(): void {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`[server] Received ${signal}, shutting down gracefully...`);
+    simulator?.stop();
 
     const forceTimer = setTimeout(() => {
       console.error('[server] Graceful shutdown timed out, exiting forcefully.');

@@ -3,14 +3,17 @@ import path from 'path';
 import cors from 'cors';
 import express, { Express, Router } from 'express';
 import helmet from 'helmet';
+import { MatchRepository } from './core/ballService';
+import { createAuthMiddleware } from './middleware/auth';
 import { errorHandler } from './middleware/errorHandler';
 import { toPublicUser, UserRepository } from './repositories/userRepository';
 import { createAuthRouter } from './routes/auth';
 import { createHealthRouter } from './routes/health';
-import { createAuthMiddleware } from './middleware/auth';
+import { createMatchesRouter } from './routes/matches';
 
 export interface CreateAppDeps {
   userRepository: UserRepository;
+  matchRepository?: MatchRepository;
   checkHealth: () => Promise<boolean>;
   jwtSecret: string;
   jwtExpiresIn: string;
@@ -53,6 +56,10 @@ export function createApp(deps: CreateAppDeps): Express {
     jwtSecret: deps.jwtSecret,
     jwtExpiresIn: deps.jwtExpiresIn,
   }));
+
+  if (deps.matchRepository) {
+    apiRouter.use('/matches', createMatchesRouter(deps.matchRepository, auth));
+  }
 
   if (deps.mountAdditionalApiRoutes) {
     deps.mountAdditionalApiRoutes(apiRouter, auth);
