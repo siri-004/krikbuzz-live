@@ -98,6 +98,7 @@ function start(): void {
     jwtExpiresIn: config.jwtExpiresIn,
     allowedOrigin: config.allowedOrigin,
     clientDistPath,
+    enableHttpsUpgrade: config.nodeEnv === 'production',
   });
 
   const server = http.createServer(app);

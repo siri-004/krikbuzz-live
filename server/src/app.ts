@@ -32,6 +32,7 @@ export interface CreateAppDeps {
   jwtExpiresIn: string;
   allowedOrigin?: string;
   clientDistPath?: string;
+  enableHttpsUpgrade?: boolean;
   /** Optional hook used by tests or later phases to attach additional /api routers. */
   mountAdditionalApiRoutes?: (
     apiRouter: Router,
@@ -43,7 +44,21 @@ export function createApp(deps: CreateAppDeps): Express {
   const app = express();
 
   app.disable('x-powered-by');
-  app.use(helmet());
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          connectSrc: ["'self'", 'ws:', 'wss:'],
+          imgSrc: ["'self'", 'data:'],
+          upgradeInsecureRequests: deps.enableHttpsUpgrade ? [] : null,
+        },
+      },
+    })
+  );
 
   if (deps.allowedOrigin) {
     const origins = deps.allowedOrigin
