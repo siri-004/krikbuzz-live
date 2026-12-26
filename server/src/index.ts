@@ -4,15 +4,21 @@ import { checkDbHealth, closePool, createPool } from '../db/pool';
 import { createApp } from './app';
 import { loadConfig } from './config';
 import { BallService } from './core/ballService';
+import { InMemoryEventBus, toBallWsEvent } from './core/eventBus';
 import { BallSimulator } from './core/simulator';
+import { WsHub } from './core/wsHub';
 import { PostgresUserRepository } from './repositories/userRepository';
 
 function start(): void {
   const config = loadConfig();
   const pool = createPool(config);
   const userRepository = new PostgresUserRepository(pool);
+  const eventBus = new InMemoryEventBus();
   const ballService = new BallService(pool, {
     retentionLimit: config.ballRetentionLimit,
+    onBallCommitted: (event) => {
+      eventBus.publish(event.ball.matchId, toBallWsEvent(event));
+    },
   });
 
   const clientDistPath = path.resolve(__dirname, '../../../client/dist');
@@ -26,6 +32,9 @@ function start(): void {
     clientDistPath,
   });
 
+  const server = http.createServer(app);
+  const wsHub = new WsHub(server, eventBus, ballService);
+
   const simulator = config.simEnabled
     ? new BallSimulator(ballService, {
         matchId: config.demoMatchId,
@@ -34,9 +43,9 @@ function start(): void {
       })
     : null;
 
-  const server = http.createServer(app);
   server.listen(config.port, () => {
     console.log(`[server] Krikbuzz Live listening on port ${config.port} (${config.nodeEnv})`);
+    console.log(`[ws] WebSocket hub mounted at /ws (active clients: ${wsHub.getActiveClientCount()})`);
     simulator?.start();
   });
 
@@ -53,16 +62,24 @@ function start(): void {
     }, 10_000);
     forceTimer.unref();
 
-    server.close(async () => {
+    void (async () => {
       try {
-        await closePool(pool);
-        console.log('[server] Shutdown complete.');
-        process.exit(0);
+        await wsHub.close();
+        await eventBus.close();
       } catch (err) {
-        console.error('[server] Error closing database pool:', err);
-        process.exit(1);
+        console.error('[server] Error closing WebSocket hub:', err);
       }
-    });
+      server.close(async () => {
+        try {
+          await closePool(pool);
+          console.log('[server] Shutdown complete.');
+          process.exit(0);
+        } catch (err) {
+          console.error('[server] Error closing database pool:', err);
+          process.exit(1);
+        }
+      });
+    })();
   };
 
   process.on('SIGTERM', () => shutdown('SIGTERM'));
