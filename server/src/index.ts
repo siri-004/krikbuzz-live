@@ -5,6 +5,7 @@ import { createApp } from './app';
 import { loadConfig } from './config';
 import { BallService } from './core/ballService';
 import { InMemoryEventBus, toBallWsEvent } from './core/eventBus';
+import { PredictionService } from './core/predictions';
 import { BallSimulator } from './core/simulator';
 import { WsHub } from './core/wsHub';
 import { PostgresUserRepository } from './repositories/userRepository';
@@ -13,11 +14,30 @@ function start(): void {
   const config = loadConfig();
   const pool = createPool(config);
   const userRepository = new PostgresUserRepository(pool);
+  const predictionService = new PredictionService(pool);
   const eventBus = new InMemoryEventBus();
+
   const ballService = new BallService(pool, {
     retentionLimit: config.ballRetentionLimit,
+    onOverEnded: async (client, ctx) => {
+      await predictionService.scoreOverPredictions(client, ctx);
+    },
     onBallCommitted: (event) => {
       eventBus.publish(event.ball.matchId, toBallWsEvent(event));
+      if (event.overCompleted || event.inningsCompleted) {
+        void predictionService
+          .getLeaderboard(event.ball.matchId)
+          .then((leaderboard) => {
+            eventBus.publish(event.ball.matchId, {
+              type: 'leaderboard',
+              matchId: event.ball.matchId,
+              leaderboard,
+            });
+          })
+          .catch((err) => {
+            console.error('[server] Failed to broadcast leaderboard update:', err);
+          });
+      }
     },
   });
 
@@ -25,6 +45,7 @@ function start(): void {
   const app = createApp({
     userRepository,
     matchRepository: ballService,
+    predictionRepository: predictionService,
     checkHealth: () => checkDbHealth(pool),
     jwtSecret: config.jwtSecret,
     jwtExpiresIn: config.jwtExpiresIn,

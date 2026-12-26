@@ -33,6 +33,7 @@ export interface LeaderboardWsEvent {
   type: 'leaderboard';
   matchId: string;
   leaderboard: Array<{
+    rank: number;
     userId: string;
     name: string;
     points: number;
