@@ -21,7 +21,7 @@ Gemini powers non-blocking ball-by-ball commentary, server-side chat moderation 
 
 - **Authentication & Server-Side Roles (`M1`):** Signup/login with `bcryptjs` password hashing, HS256 Bearer JWT authentication, automatic `fan` role assignment (client-supplied roles ignored), and server-side `admin` enforcement on `POST /api/matches/:id/simulate`.
 - **Always-Live Match & Deterministic Scoreboard (`M2`):** Persistent `demo` T10 match auto-simulated every 3 seconds, looping endlessly via `match_round` while keeping `seq` strictly monotonic forever. Tracks legal vs. illegal deliveries (`wide`, `noball`, `bye`, `legbye`), wickets, overs (`0.5 → 1.0`), and run rate inside PostgreSQL transactions.
-- **Sub-Second Realtime & Zero-Gap Replay (`M3`):** Native WebSocket hub at `/ws?matchId=<id>&since=<seq>` with `REPLAYING → buffered drain → LIVE` transition guaranteeing exact ascending delivery order, zero gaps, and zero duplicates on reconnect. Tested with 50 simultaneous clients and 10 mid-stream reconnects (`p50=3ms, p95=6ms, max=6ms` locally against live Supabase).
+- **Sub-Second Realtime & Zero-Gap Replay (`M3`):** Native WebSocket hub at `/ws?matchId=<id>&since=<seq>` with `REPLAYING → buffered drain → LIVE` transition guaranteeing exact ascending delivery order, zero gaps, and zero duplicates on reconnect. Tested with 50 simultaneous clients and 10 mid-stream reconnects (`p50=3ms, p95=6ms, max=6ms` locally; `p50=75ms, p95=150ms, max=160ms` clock-skew-corrected on live Render Singapore).
 - **Predictions & Live Leaderboard (`M4`):** Pre-over bucket predictions (`0-5`, `6-10`, `11+`), server-side locking once the first ball of an over is bowled, PostgreSQL `UNIQUE` constraint preventing concurrent duplicates, automatic in-transaction `10 / 3 / 0` scoring at over end, and real-time WebSocket leaderboard updates.
 - **Moderated Fan Chat (`M5`):** Persisted real-time match chat with a sliding-window rate limit (**5 messages / 10s per user → HTTP `429`** + `Retry-After`) and two-layer moderation (fast deterministic filter + Gemini JSON check → **HTTP `422`** blocking abusive content without persisting or broadcasting).
 - **Non-Blocking AI Commentary & Grounded Ask the Match (`M6`):**
@@ -182,7 +182,7 @@ node server/tests/live-smoke.mjs --url=http://localhost:3001
    ```
 6. Open `https://<your-app>.onrender.com` in an **incognito browser window** on desktop and mobile widths to verify the complete end-to-end journey.
 
-> **Backup Plan:** Render Free's `0.1 CPU` / `512 MB RAM` and 15-minute idle spin-down are free-tier constraints (no card required). If the live 50-client WSS load test exceeds the `<1s` latency SLA or cold starts prove disruptive, deploy the same single-origin app to **Hugging Face Spaces (Docker)**.
+> **Backup Plan:** Render Free's `0.1 CPU` / `512 MB RAM` and 15-minute idle spin-down are free-tier constraints (no card required). The live 50-client WSS load test passed well under the `<1s` SLA (`max=160ms`). If cold starts or sustained load later become disruptive, deploy the same single-origin app to **Hugging Face Spaces (Docker)**.
 
 ---
 
@@ -200,6 +200,6 @@ This project was built using **AI-assisted pair programming** under strict human
 - `.env`, credentials, API keys, and passwords are excluded from Git and never exposed in frontend code.
 - Gemini API keys are sent via the `x-goog-api-key` header (never URL query strings).
 - Rate limiter and `EventBus` are single-instance in-memory implementations sized for a single Render Free instance (scaling path documented in [ARCHITECTURE.md](./ARCHITECTURE.md)).
-- **Render Free hosting trade-offs:** `0.1 CPU`, `512 MB RAM`, and `15-minute` idle spin-down (mitigated by a 10-minute `/api/health` keep-alive ping, best-effort). Free-tier restart cycles or unpinged sleep pause the 3s simulator and add cold-start latency (~30–60s). Backup host: **Hugging Face Spaces (Docker)** if the live 50-client WSS test fails `<1s`.
+- **Render Free hosting trade-offs:** `0.1 CPU`, `512 MB RAM`, and `15-minute` idle spin-down (mitigated by a 10-minute `/api/health` keep-alive ping, best-effort). Free-tier restart cycles or unpinged sleep pause the 3s simulator and add cold-start latency (~30–60s). Backup host: **Hugging Face Spaces (Docker)** if needed.
 - `verifyAnswerNumbers` checks numeric token membership against the match fact sheet rather than full semantic entity-to-number binding; mitigated by strict JSON prompting and deterministic fallbacks.
-- `useMatchLive` loads `balls?since=0` on first mount (server caps at `2000` rows); sufficient for short-lived demo windows and easy to window further via `lastSeq - 120`.
+- `useMatchLive` fetches only the latest 120 balls (`since = Math.max(0, lastSeq - 120)`) on initial load so long-running demo matches stay fast; note `GET /api/matches/:id/balls?since=<seq>` still caps responses at `1000` rows per call (`2000` max internally).

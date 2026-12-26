@@ -261,11 +261,11 @@ sequenceDiagram
 |---|---|---|
 | Single-origin modular monolith | Single failure domain vs. microservices | Eliminates CORS/WSS mismatch, simplifies deploy, easy to explain |
 | Native `ws` instead of Socket.IO | Manual reconnect/heartbeat code | Required raw `/ws?matchId=...&since=...` contract breaks Socket.IO framing |
-| Render Free (Singapore) + 10-min `/api/health` ping | `0.1 CPU`, `512 MB RAM`, `15-min` idle spin-down (best-effort keep-alive) | Zero-cost, card-free hosting close to India/Supabase; backup: **Hugging Face Spaces (Docker)** if live 50-client WSS test exceeds `<1s` |
+| Render Free (Singapore) + 10-min `/api/health` ping | `0.1 CPU`, `512 MB RAM`, `15-min` idle spin-down (best-effort keep-alive) | Zero-cost, card-free hosting close to India/Supabase; verified `<1s` on 50-client WSS test (backup: **Hugging Face Spaces Docker**) |
 | Supabase Postgres + hourly pruning | Retains latest `5000` historical balls | Provides 500 MB free relational storage and avoids tiny free-tier row caps (~10k rows exhausted in ~8 hrs at 1 ball/3s) |
 | Moderation fail-to-deterministic-filter on LLM outage | Subtle harassment could slip through *during* an outage | Prevents third-party LLM downtime/429s from breaking normal fan chat |
 | Token-set numeric verification in `AskMatchService` | Won't catch swapped real numbers (e.g. batter runs vs. wickets) | Fast, zero-extra-LLM-call check paired with strict prompt + SQL fallback |
-| In-memory `EventBus` & rate limiter | Resets on dyno restart; single-instance only | Simple and fast for 1 Basic dyno; clean interfaces allow Redis drop-in |
+| In-memory `EventBus` & rate limiter | Resets on container restart; single-instance only | Simple and fast for 1 Render Free instance; clean interfaces allow Redis drop-in |
 
 ---
 

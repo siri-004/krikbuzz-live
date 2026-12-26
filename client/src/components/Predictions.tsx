@@ -44,7 +44,7 @@ export function Predictions({
     (p) =>
       p.matchRound === targetRound &&
       p.innings === targetInnings &&
-      p.overNumber === targetOver
+      p.over === targetOver
   );
 
   const handlePredict = async (bucket: PredictionBucket) => {
@@ -236,7 +236,7 @@ export function Predictions({
                 >
                   <div className="space-y-0.5">
                     <p className="font-semibold">
-                      Rd {p.matchRound} · Inn {p.innings} · Over {p.overNumber}
+                      Rd {p.matchRound} · Inn {p.innings} · Over {p.over}
                     </p>
                     <p style={{ color: 'var(--text-secondary)' }}>
                       Picked <strong>{p.bucket}</strong>

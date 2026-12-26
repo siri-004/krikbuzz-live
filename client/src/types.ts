@@ -91,7 +91,7 @@ export interface PredictionRecord {
   matchRound: number;
   userId: string;
   innings: 1 | 2;
-  overNumber: number;
+  over: number;
   bucket: PredictionBucket;
   actualRuns: number | null;
   actualBucket: PredictionBucket | null;

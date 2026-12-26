@@ -39,9 +39,7 @@ function deriveScoreboardFromBall(prev: ScoreboardSnapshot, ball: BallRecord): S
       ball.innings === 2 && target !== null ? Math.max(0, target - ball.scoreRuns) : null,
     ballsRemaining: Math.max(0, maxLegalBalls - ball.scoreLegalBalls),
     currentOver,
-    nextPredictableOver: inningsComplete
-      ? 1
-      : Math.min(prev.maxOvers, overCompleted ? ball.overNumber + 1 : ball.overNumber + 1),
+    nextPredictableOver: inningsComplete ? 1 : Math.min(prev.maxOvers, ball.overNumber + 1),
     striker: ball.striker,
     nonStriker: ball.nonStriker,
     bowler: ball.bowler,
@@ -167,13 +165,7 @@ export function useMatchLive(matchId: string, token: string | null, onUnauthoriz
 
     const hydrate = async () => {
       try {
-        const [matchesRes, ballsRes, leaderboardRes, chatRes] = await Promise.all([
-          api.getMatches(),
-          api.getBallsSince(matchId, 0),
-          api.getLeaderboard(matchId),
-          api.getChatHistory(matchId, 50),
-        ]);
-
+        const matchesRes = await api.getMatches();
         if (cancelled) return;
 
         const targetMatch =
@@ -184,6 +176,17 @@ export function useMatchLive(matchId: string, token: string | null, onUnauthoriz
           return;
         }
 
+        // Fetch only the latest window so long-running demo matches never pull stale rows
+        // (server caps /balls at 1000 ASC, which would otherwise trigger massive WS replay).
+        const initialSince = Math.max(0, targetMatch.lastSeq - MAX_FEED_BALLS);
+        const [ballsRes, leaderboardRes, chatRes] = await Promise.all([
+          api.getBallsSince(targetMatch.id, initialSince),
+          api.getLeaderboard(targetMatch.id),
+          api.getChatHistory(targetMatch.id, 50),
+        ]);
+
+        if (cancelled) return;
+
         const fetchedBalls = ballsRes.balls;
         const newestSeq =
           fetchedBalls.length > 0
@@ -193,7 +196,7 @@ export function useMatchLive(matchId: string, token: string | null, onUnauthoriz
         setMatch(targetMatch);
         setScoreboard(targetMatch.scoreboard);
         setBalls(mergeBallsBySeq([], fetchedBalls));
-        setTotalBallsTrimmed(fetchedBalls.length > MAX_FEED_BALLS);
+        setTotalBallsTrimmed(targetMatch.lastSeq > MAX_FEED_BALLS);
         setLeaderboard(leaderboardRes.leaderboard);
         setChatMessages(chatRes.messages);
         setLastSeq(newestSeq);

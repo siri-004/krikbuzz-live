@@ -1,7 +1,7 @@
 /**
  * Production Live-URL Contract Smoke Verifier (zero external dependencies).
  * Usage:
- *   node server/tests/live-smoke.mjs --url=https://<your-app>.herokuapp.com
+ *   node server/tests/live-smoke.mjs --url=https://<your-app>.onrender.com
  */
 function parseUrlArg(argv) {
   for (const part of argv) {
