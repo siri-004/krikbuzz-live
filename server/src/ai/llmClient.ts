@@ -64,7 +64,7 @@ export class GeminiLlmClient implements LlmClient {
 
   constructor(options: GeminiLlmClientOptions) {
     this.apiKey = options.apiKey.trim();
-    this.fastModel = options.fastModel.trim() || 'gemini-2.5-flash-lite';
+    this.fastModel = options.fastModel.trim() || 'gemini-3.5-flash-lite';
     this.smartModel = options.smartModel.trim() || 'gemini-2.5-flash';
     this.maxRpm = Math.max(1, Math.floor(options.maxRpm));
     this.failureThreshold = options.circuitFailureThreshold ?? 5;

@@ -70,7 +70,7 @@ function extractJsonObject(raw: string): string {
 export class ChatModerator {
   constructor(
     private readonly llmClient: LlmClient,
-    private readonly timeoutMs: number = 4000
+    private readonly timeoutMs: number = 6000
   ) {}
 
   public async moderate(text: string): Promise<ModerationResult> {

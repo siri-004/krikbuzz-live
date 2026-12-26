@@ -128,7 +128,7 @@ export class CommentaryWorker {
     private readonly eventBus: EventBus,
     options: CommentaryWorkerOptions = {}
   ) {
-    this.timeoutMs = options.timeoutMs ?? 2500;
+    this.timeoutMs = options.timeoutMs ?? 6000;
     this.maxInFlight = Math.max(1, options.maxInFlight ?? 2);
     this.getActiveClientCount = options.getActiveClientCount ?? (() => 1);
   }

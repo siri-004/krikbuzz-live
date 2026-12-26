@@ -37,11 +37,11 @@ const envSchema = z
     BALL_RETENTION_LIMIT: z.coerce.number().int().min(500).max(50000).default(5000),
     LLM_PROVIDER: z.enum(['gemini', 'groq', 'openrouter']).default('gemini'),
     GEMINI_API_KEY: z.string().trim().optional().default(''),
-    GEMINI_MODEL_FAST: z.string().trim().default('gemini-2.5-flash-lite'),
+    GEMINI_MODEL_FAST: z.string().trim().default('gemini-3.5-flash-lite'),
     GEMINI_MODEL_SMART: z.string().trim().default('gemini-2.5-flash'),
     LLM_MAX_RPM: z.coerce.number().int().min(1).max(300).default(10),
-    LLM_COMMENTARY_TIMEOUT_MS: z.coerce.number().int().min(500).max(15000).default(2500),
-    LLM_MODERATION_TIMEOUT_MS: z.coerce.number().int().min(500).max(15000).default(4000),
+    LLM_COMMENTARY_TIMEOUT_MS: z.coerce.number().int().min(500).max(15000).default(6000),
+    LLM_MODERATION_TIMEOUT_MS: z.coerce.number().int().min(500).max(15000).default(6000),
     LLM_ASK_TIMEOUT_MS: z.coerce.number().int().min(500).max(20000).default(6000),
   })
   .superRefine((data, ctx) => {
