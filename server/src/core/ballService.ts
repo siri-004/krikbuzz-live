@@ -442,4 +442,20 @@ export class BallService implements MatchRepository {
     );
     return res.rowCount ?? 0;
   }
+
+  async updateBallCommentary(
+    matchId: string,
+    seq: number,
+    commentary: string,
+    source: 'ai' | 'fallback'
+  ): Promise<boolean> {
+    const res = await this.pool.query(
+      `UPDATE balls
+       SET commentary = $3,
+           commentary_source = $4
+       WHERE match_id = $1 AND seq = $2`,
+      [matchId, seq, commentary, source]
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
 }

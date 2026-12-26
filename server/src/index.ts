@@ -1,6 +1,9 @@
 import http from 'http';
 import path from 'path';
 import { checkDbHealth, closePool, createPool } from '../db/pool';
+import { AskMatchService } from './ai/askMatch';
+import { CommentaryWorker } from './ai/commentary';
+import { PostgresFactSheetRepository } from './ai/factSheet';
 import { DisabledLlmClient, GeminiLlmClient, LlmClient } from './ai/llmClient';
 import { ChatModerator } from './ai/moderation';
 import { createApp } from './app';
@@ -38,6 +41,16 @@ function start(): void {
 
   const llmClient = createLlmClient(config);
   const chatModerator = new ChatModerator(llmClient, config.llmModerationTimeoutMs);
+  const factSheetRepository = new PostgresFactSheetRepository(pool);
+  const askMatchService = new AskMatchService(
+    factSheetRepository,
+    llmClient,
+    config.llmAskTimeoutMs
+  );
+
+  // Declared before ballService hook closure; initialized right after server/wsHub exist.
+  let wsHub: WsHub | null = null;
+  let commentaryWorker: CommentaryWorker | null = null;
 
   const ballService = new BallService(pool, {
     retentionLimit: config.ballRetentionLimit,
@@ -46,6 +59,8 @@ function start(): void {
     },
     onBallCommitted: (event) => {
       eventBus.publish(event.ball.matchId, toBallWsEvent(event));
+      // Fire-and-forget async commentary: NEVER blocks ball persistence or WS broadcast.
+      commentaryWorker?.enqueue(event.ball);
       if (event.overCompleted || event.inningsCompleted) {
         void predictionService
           .getLeaderboard(event.ball.matchId)
@@ -63,6 +78,12 @@ function start(): void {
     },
   });
 
+  commentaryWorker = new CommentaryWorker(llmClient, ballService, eventBus, {
+    timeoutMs: config.llmCommentaryTimeoutMs,
+    maxInFlight: 2,
+    getActiveClientCount: (matchId) => wsHub?.getActiveClientCount(matchId) ?? 0,
+  });
+
   const clientDistPath = path.resolve(__dirname, '../../../client/dist');
   const app = createApp({
     userRepository,
@@ -70,6 +91,7 @@ function start(): void {
     predictionRepository: predictionService,
     chatRepository,
     chatModerator,
+    askMatchService,
     eventBus,
     checkHealth: () => checkDbHealth(pool),
     jwtSecret: config.jwtSecret,
@@ -79,7 +101,7 @@ function start(): void {
   });
 
   const server = http.createServer(app);
-  const wsHub = new WsHub(server, eventBus, ballService);
+  wsHub = new WsHub(server, eventBus, ballService);
 
   const simulator = config.simEnabled
     ? new BallSimulator(ballService, {
@@ -92,7 +114,7 @@ function start(): void {
   server.listen(config.port, () => {
     console.log(`[server] Krikbuzz Live listening on port ${config.port} (${config.nodeEnv})`);
     console.log(
-      `[ws] WebSocket hub mounted at /ws (active clients: ${wsHub.getActiveClientCount()})`
+      `[ws] WebSocket hub mounted at /ws (active clients: ${wsHub?.getActiveClientCount() ?? 0})`
     );
     console.log(`[ai] LLM configured: ${llmClient.isConfigured} (provider: ${config.llmProvider})`);
     simulator?.start();
@@ -104,6 +126,7 @@ function start(): void {
     shuttingDown = true;
     console.log(`[server] Received ${signal}, shutting down gracefully...`);
     simulator?.stop();
+    commentaryWorker?.stop();
 
     const forceTimer = setTimeout(() => {
       console.error('[server] Graceful shutdown timed out, exiting forcefully.');
@@ -113,7 +136,7 @@ function start(): void {
 
     void (async () => {
       try {
-        await wsHub.close();
+        await wsHub?.close();
         await eventBus.close();
       } catch (err) {
         console.error('[server] Error closing WebSocket hub:', err);

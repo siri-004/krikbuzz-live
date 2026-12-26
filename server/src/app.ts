@@ -3,6 +3,7 @@ import path from 'path';
 import cors from 'cors';
 import express, { Express, Router } from 'express';
 import helmet from 'helmet';
+import { AskMatchService } from './ai/askMatch';
 import { ChatModerator } from './ai/moderation';
 import { MatchRepository } from './core/ballService';
 import { ChatRepository } from './core/chatService';
@@ -11,6 +12,7 @@ import { PredictionRepository } from './core/predictions';
 import { createAuthMiddleware } from './middleware/auth';
 import { errorHandler } from './middleware/errorHandler';
 import { toPublicUser, UserRepository } from './repositories/userRepository';
+import { createAskRouter } from './routes/ask';
 import { createAuthRouter } from './routes/auth';
 import { createChatRouter } from './routes/chat';
 import { createHealthRouter } from './routes/health';
@@ -23,6 +25,7 @@ export interface CreateAppDeps {
   predictionRepository?: PredictionRepository;
   chatRepository?: ChatRepository;
   chatModerator?: ChatModerator;
+  askMatchService?: AskMatchService;
   eventBus?: EventBus;
   checkHealth: () => Promise<boolean>;
   jwtSecret: string;
@@ -85,6 +88,10 @@ export function createApp(deps: CreateAppDeps): Express {
         auth,
       })
     );
+  }
+
+  if (deps.askMatchService) {
+    apiRouter.use('/matches', createAskRouter(deps.askMatchService));
   }
 
   if (deps.mountAdditionalApiRoutes) {
