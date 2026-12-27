@@ -76,22 +76,31 @@ export function useMatchLive(matchId: string, token: string | null, onUnauthoriz
   const onUnauthorizedRef = useRef(onUnauthorized);
   onUnauthorizedRef.current = onUnauthorized;
   const wsClientRef = useRef<MatchWsClient | null>(null);
+  const lastPredFetchMsRef = useRef(0);
 
-  const refreshMyPredictions = useCallback(async () => {
-    const activeToken = tokenRef.current;
-    if (!activeToken) {
-      setMyPredictions([]);
-      return;
-    }
-    try {
-      const res = await api.getMyPredictions(matchId, activeToken);
-      setMyPredictions(res.predictions);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        onUnauthorizedRef.current?.();
+  const refreshMyPredictions = useCallback(
+    async (force = false) => {
+      const activeToken = tokenRef.current;
+      if (!activeToken) {
+        setMyPredictions([]);
+        return;
       }
-    }
-  }, [matchId]);
+      const now = Date.now();
+      if (!force && now - lastPredFetchMsRef.current < 1000) {
+        return;
+      }
+      lastPredFetchMsRef.current = now;
+      try {
+        const res = await api.getMyPredictions(matchId, activeToken);
+        setMyPredictions(res.predictions);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          onUnauthorizedRef.current?.();
+        }
+      }
+    },
+    [matchId]
+  );
 
   const refreshMatchMeta = useCallback(async () => {
     const res = await api.getMatches();
@@ -235,7 +244,7 @@ export function useMatchLive(matchId: string, token: string | null, onUnauthoriz
   }, [matchId, refreshMyPredictions]);
 
   useEffect(() => {
-    void refreshMyPredictions();
+    void refreshMyPredictions(true);
   }, [token, refreshMyPredictions]);
 
   const appendLocalChatMessage = useCallback((msg: ChatMessage) => {

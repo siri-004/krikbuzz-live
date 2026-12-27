@@ -91,7 +91,7 @@ export function FanChat({
   };
 
   return (
-    <section aria-label="Live fan chat" className="flex flex-col h-full min-h-[380px]">
+    <section aria-label="Live fan chat" className="flex flex-col h-full min-h-0">
       <div className="flex-1 overflow-y-auto kb-scroll p-3.5 space-y-2.5">
         {messages.length === 0 ? (
           <div className="py-10 text-center space-y-1">

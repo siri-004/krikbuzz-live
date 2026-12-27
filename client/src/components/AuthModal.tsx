@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, Loader2, X } from 'lucide-react';
 
 interface AuthModalProps {
@@ -16,15 +16,39 @@ export function AuthModal({ open, onClose, onLogin, onSignup }: AuthModalProps) 
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
+    previouslyFocusedRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      previouslyFocusedRef.current?.focus();
+      previouslyFocusedRef.current = null;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const focusTimer = window.setTimeout(() => {
+      if (mode === 'signup') {
+        nameInputRef.current?.focus();
+      } else {
+        emailInputRef.current?.focus();
+      }
+    }, 0);
+    return () => window.clearTimeout(focusTimer);
+  }, [mode, open]);
 
   if (!open) return null;
 
@@ -136,6 +160,7 @@ export function AuthModal({ open, onClose, onLogin, onSignup }: AuthModalProps) 
                   Display name
                 </label>
                 <input
+                  ref={nameInputRef}
                   id="auth-name"
                   type="text"
                   autoComplete="name"
@@ -157,6 +182,7 @@ export function AuthModal({ open, onClose, onLogin, onSignup }: AuthModalProps) 
                 Email
               </label>
               <input
+                ref={emailInputRef}
                 id="auth-email"
                 type="email"
                 autoComplete="email"
@@ -227,7 +253,15 @@ export function AuthModal({ open, onClose, onLogin, onSignup }: AuthModalProps) 
               }}
             >
               {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-              <span>{mode === 'login' ? 'Log In' : 'Create Fan Account'}</span>
+              <span>
+                {submitting
+                  ? mode === 'login'
+                    ? 'Signing in…'
+                    : 'Creating account…'
+                  : mode === 'login'
+                    ? 'Log In'
+                    : 'Create Fan Account'}
+              </span>
             </button>
           </form>
 

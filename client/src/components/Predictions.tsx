@@ -29,7 +29,11 @@ export function Predictions({
   onUnauthorized,
 }: PredictionsProps) {
   const [submitting, setSubmitting] = useState<PredictionBucket | null>(null);
-  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+    targetKey?: string;
+  } | null>(null);
 
   const targetInnings: 1 | 2 = scoreboard.inningsComplete
     ? scoreboard.innings === 1
@@ -39,6 +43,7 @@ export function Predictions({
   const targetOver = scoreboard.nextPredictableOver;
   const targetRound =
     scoreboard.matchComplete ? scoreboard.matchRound + 1 : scoreboard.matchRound;
+  const activeTargetKey = `${targetRound}-${targetInnings}-${targetOver}`;
 
   const existingForTarget = myPredictions.find(
     (p) =>
@@ -46,6 +51,14 @@ export function Predictions({
       p.innings === targetInnings &&
       p.over === targetOver
   );
+
+  // Hide stale "Locked ..." confirmation once the over has scored or moved on.
+  const visibleFeedback =
+    feedback &&
+    (feedback.kind === 'err' ||
+      (feedback.targetKey === activeTargetKey && !existingForTarget?.scored))
+      ? feedback
+      : null;
 
   const handlePredict = async (bucket: PredictionBucket) => {
     if (!token) {
@@ -64,6 +77,7 @@ export function Predictions({
       onPredictionCreated(res.prediction);
       setFeedback({
         kind: 'ok',
+        targetKey: activeTargetKey,
         text: `Locked "${bucket}" for Innings ${targetInnings}, Over ${targetOver}. Points award automatically when the over ends.`,
       });
     } catch (err) {
@@ -181,16 +195,16 @@ export function Predictions({
           </div>
         )}
 
-        {feedback && (
+        {visibleFeedback && (
           <p
             className="rounded-lg px-3 py-2 text-xs font-medium"
             style={{
-              backgroundColor: feedback.kind === 'ok' ? 'var(--brand-soft)' : 'var(--wicket-bg)',
-              color: feedback.kind === 'ok' ? 'var(--brand-text)' : 'var(--wicket-text)',
+              backgroundColor: visibleFeedback.kind === 'ok' ? 'var(--brand-soft)' : 'var(--wicket-bg)',
+              color: visibleFeedback.kind === 'ok' ? 'var(--brand-text)' : 'var(--wicket-text)',
             }}
-            role={feedback.kind === 'err' ? 'alert' : 'status'}
+            role={visibleFeedback.kind === 'err' ? 'alert' : 'status'}
           >
-            {feedback.text}
+            {visibleFeedback.text}
           </p>
         )}
 

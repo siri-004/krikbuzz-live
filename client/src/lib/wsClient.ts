@@ -45,22 +45,40 @@ export class MatchWsClient {
 
   private ws: WebSocket | null = null;
   private lastSeq: number;
+  private currentStatus: WsConnectionStatus | null = null;
   private stopped = false;
   private hasConnectedOnce = false;
   private reconnectAttempts = 0;
   private reconnectTimer: number | null = null;
   private pingTimer: number | null = null;
   private readonly handleOnline = () => {
-    if (!this.stopped && (!this.ws || this.ws.readyState === WebSocket.CLOSED)) {
+    if (this.stopped) return;
+    if (!this.ws || this.ws.readyState === WebSocket.CLOSED) {
       this.reconnectAttempts = 0;
       this.connect();
+    } else if (this.ws.readyState === WebSocket.OPEN) {
+      // Browser fired offline->online while the existing socket stayed open.
+      // Restore LIVE status and send a lightweight ping to confirm liveness.
+      this.setStatus('live');
+      try {
+        this.ws.send('ping');
+      } catch {
+        this.reconnectAttempts = 0;
+        this.ws.close();
+      }
     }
   };
   private readonly handleOffline = () => {
     if (!this.stopped) {
-      this.onStatusChange('offline');
+      this.setStatus('offline');
     }
   };
+
+  private setStatus(status: WsConnectionStatus): void {
+    if (this.currentStatus === status) return;
+    this.currentStatus = status;
+    this.onStatusChange(status);
+  }
 
   constructor(options: MatchWsClientOptions) {
     this.matchId = options.matchId;
@@ -120,12 +138,12 @@ export class MatchWsClient {
     if (this.stopped) return;
 
     if (!navigator.onLine) {
-      this.onStatusChange('offline');
+      this.setStatus('offline');
       this.scheduleReconnect();
       return;
     }
 
-    this.onStatusChange(this.hasConnectedOnce ? 'reconnecting' : 'connecting');
+    this.setStatus(this.hasConnectedOnce ? 'reconnecting' : 'connecting');
 
     let socket: WebSocket;
     try {
@@ -141,7 +159,7 @@ export class MatchWsClient {
       if (this.stopped || this.ws !== socket) return;
       this.hasConnectedOnce = true;
       this.reconnectAttempts = 0;
-      this.onStatusChange('live');
+      this.setStatus('live');
 
       if (this.pingTimer !== null) {
         window.clearInterval(this.pingTimer);
@@ -162,7 +180,16 @@ export class MatchWsClient {
         return;
       }
 
-      if (parsed.type === 'pong') return;
+      if (parsed.type === 'pong') {
+        if (this.currentStatus !== 'live' && navigator.onLine) {
+          this.setStatus('live');
+        }
+        return;
+      }
+
+      if (this.currentStatus !== 'live' && navigator.onLine) {
+        this.setStatus('live');
+      }
 
       if (parsed.type === 'ball') {
         if (parsed.seq <= this.lastSeq) {
@@ -187,7 +214,7 @@ export class MatchWsClient {
       }
       if (this.stopped || this.ws !== socket) return;
       this.ws = null;
-      this.onStatusChange(navigator.onLine ? 'reconnecting' : 'offline');
+      this.setStatus(navigator.onLine ? 'reconnecting' : 'offline');
       this.scheduleReconnect();
     };
   }
