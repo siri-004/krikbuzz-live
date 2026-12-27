@@ -77,6 +77,7 @@ export function useMatchLive(matchId: string, token: string | null, onUnauthoriz
   onUnauthorizedRef.current = onUnauthorized;
   const wsClientRef = useRef<MatchWsClient | null>(null);
   const lastPredFetchMsRef = useRef(0);
+  const lastPeriodRef = useRef<{ round: number; innings: number } | null>(null);
 
   const refreshMyPredictions = useCallback(
     async (force = false) => {
@@ -108,6 +109,10 @@ export function useMatchLive(matchId: string, token: string | null, onUnauthoriz
     if (target) {
       setMatch(target);
       setScoreboard(target.scoreboard);
+      lastPeriodRef.current = {
+        round: target.scoreboard.matchRound,
+        innings: target.scoreboard.innings,
+      };
     }
     return target;
   }, [matchId]);
@@ -130,12 +135,23 @@ export function useMatchLive(matchId: string, token: string | null, onUnauthoriz
           return merged;
         });
 
+        const prevPeriod = lastPeriodRef.current;
+        const periodChanged =
+          prevPeriod !== null &&
+          (prevPeriod.round !== ballEvent.matchRound || prevPeriod.innings !== ballEvent.innings);
+        lastPeriodRef.current = { round: ballEvent.matchRound, innings: ballEvent.innings };
+
         setScoreboard((prev) => {
           if (ballEvent.scoreboard) {
             return ballEvent.scoreboard;
           }
           return prev ? deriveScoreboardFromBall(prev, ballEvent) : prev;
         });
+
+        // Replayed balls omit scoreboard snapshots; refresh full match metadata if an innings/round boundary passed.
+        if (!ballEvent.scoreboard && periodChanged) {
+          void refreshMatchMeta();
+        }
 
         // If a ball completed an over or rolled into a new match round, refresh match/predictions.
         if (ballEvent.isLegal && ballEvent.legalBallInOver === 6) {
@@ -204,6 +220,10 @@ export function useMatchLive(matchId: string, token: string | null, onUnauthoriz
 
         setMatch(targetMatch);
         setScoreboard(targetMatch.scoreboard);
+        lastPeriodRef.current = {
+          round: targetMatch.scoreboard.matchRound,
+          innings: targetMatch.scoreboard.innings,
+        };
         setBalls(mergeBallsBySeq([], fetchedBalls));
         setTotalBallsTrimmed(targetMatch.lastSeq > MAX_FEED_BALLS);
         setLeaderboard(leaderboardRes.leaderboard);

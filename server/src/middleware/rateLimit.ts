@@ -5,6 +5,7 @@ export interface SlidingWindowRateLimiterOptions {
   windowMs: number;
   keyFn?: (req: Request) => string | undefined;
   now?: () => number;
+  unit?: string;
 }
 
 /**
@@ -75,6 +76,7 @@ export function createRateLimitMiddleware(
 ): RequestHandler {
   const limiter = new SlidingWindowRateLimiter(options);
   const keyFn = options.keyFn ?? ((req: Request) => req.user?.id ?? req.ip ?? 'anonymous');
+  const unit = options.unit ?? 'requests';
 
   const cleanupTimer = setInterval(() => limiter.pruneIdle(), Math.max(30_000, options.windowMs * 3));
   cleanupTimer.unref();
@@ -89,7 +91,7 @@ export function createRateLimitMiddleware(
     if (!result.allowed) {
       res.setHeader('Retry-After', String(result.retryAfterSec));
       res.status(429).json({
-        error: `Rate limit exceeded: max ${options.maxRequests} messages per ${Math.round(
+        error: `Rate limit exceeded: max ${options.maxRequests} ${unit} per ${Math.round(
           options.windowMs / 1000
         )} seconds.`,
       });

@@ -31,6 +31,7 @@ export function createChatRouter(deps: ChatRouterDeps): Router {
     maxRequests: deps.rateLimitMax ?? 5,
     windowMs: deps.rateLimitWindowMs ?? 10_000,
     keyFn: (req) => req.user?.id ?? req.ip ?? 'anonymous',
+    unit: 'messages',
   });
 
   router.get('/:id/chat', async (req: Request, res: Response, next: NextFunction) => {

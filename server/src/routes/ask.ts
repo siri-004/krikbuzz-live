@@ -19,6 +19,7 @@ export function createAskRouter(askMatchService: AskMatchService): Router {
     maxRequests: 20,
     windowMs: 60_000,
     keyFn: (req: Request) => req.user?.id ?? req.ip ?? 'anonymous',
+    unit: 'questions',
   });
 
   // POST /api/matches/:id/ask

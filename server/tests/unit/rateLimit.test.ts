@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { SlidingWindowRateLimiter } from '../../src/middleware/rateLimit';
+import type { Request, Response } from 'express';
+import {
+  createRateLimitMiddleware,
+  SlidingWindowRateLimiter,
+} from '../../src/middleware/rateLimit';
 
 describe('SlidingWindowRateLimiter', () => {
   it('allows 5 requests per 10 seconds per user, blocks the 6th, and resets after window expiry', () => {
@@ -31,5 +35,42 @@ describe('SlidingWindowRateLimiter', () => {
     nowMs = 1_010_001;
     const afterExpiry = limiter.check('user-a');
     assert.equal(afterExpiry.allowed, true);
+  });
+
+  it('formats 429 error messages using the configured unit label', () => {
+    const middleware = createRateLimitMiddleware({
+      maxRequests: 1,
+      windowMs: 60_000,
+      unit: 'questions',
+      keyFn: () => 'user-q',
+    });
+
+    let nextCalls = 0;
+    let statusCode = 0;
+    let body: { error?: string } | undefined;
+    const req = {} as Request;
+    const res = {
+      setHeader() {},
+      status(code: number) {
+        statusCode = code;
+        return this;
+      },
+      json(payload: { error?: string }) {
+        body = payload;
+        return this;
+      },
+    } as unknown as Response;
+
+    middleware(req, res, () => {
+      nextCalls += 1;
+    });
+    assert.equal(nextCalls, 1);
+
+    middleware(req, res, () => {
+      nextCalls += 1;
+    });
+    assert.equal(nextCalls, 1);
+    assert.equal(statusCode, 429);
+    assert.equal(body?.error, 'Rate limit exceeded: max 1 questions per 60 seconds.');
   });
 });
